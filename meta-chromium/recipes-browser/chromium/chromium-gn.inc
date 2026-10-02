@@ -36,8 +36,9 @@ SRC_URI += "\
     file://chromium-145-zip_ffi_glue-use-edition2024.patch \
     file://disable-sanitizer.patch \
     file://chromium148-bytemuck-v1-remove-simd-LaneCount-usage.patch \
-    file://rust-cbor.patch \
     file://0001-Replace-deprecated-max_value-with-MAX.patch;patchdir=third_party/rust/chromium_crates_io/vendor/qr_code-v2 \
+    file://crubit.patch \
+    file://verification-tokens.patch \
 "
 
 # ARM/AArch64-specific patches.
@@ -68,6 +69,7 @@ DEPENDS += " \
     ${@bb.utils.contains('DISTRO_FEATURES', 'alsa', 'alsa-lib', '', d)} \
     ${@bb.utils.contains('DISTRO_FEATURES', 'x11', 'at-spi2-core', '', d)} \
     atk \
+    bindgen-cli-native \
     bison-native \
     cairo \
     curl \
@@ -75,6 +77,7 @@ DEPENDS += " \
     flac \
     glib-2.0 \
     chromium-gn-native \
+    go-cross-${TUNE_PKGARCH} \
     gperf-native \
     gtk+3 \
     jpeg \
