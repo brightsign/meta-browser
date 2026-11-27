@@ -1,0 +1,37 @@
+From: Caner Altinbasak <cal@brightsign.biz>
+Date: Sat, 28 Nov 2026 02:00:00 +0000
+Subject: [PATCH] Let the build system pass extra args to libclang-based tools
+
+libclang-based tools (bindgen, Crubit's rs_bindings_from_cc) only get
+{{defines}}, {{include_dirs}}, {{cflags}} and {{cflags_cc}}. In
+OpenEmbedded the target triple, the sysroot and the tune flags are part
+of the toolchain's compiler command (cc/cxx) instead, so the tools
+parsed the build host's /usr/include as the build host's architecture.
+That makes the generated bindings wrong when cross-compiling (e.g. type
+sizes on 32-bit ARM) and dependent on the build host's libc.
+
+Add a libclang_extra_args GN arg that a toolchain can set through its
+toolchain_args, so that the tools parse headers for the same target as
+the compiler.
+
+Upstream-Status: Inappropriate [OE-specific cross-compilation setup]
+---
+--- a/build/rust/gni_impl/libclang_args.gni
++++ b/build/rust/gni_impl/libclang_args.gni
+@@ -28,6 +28,16 @@ if (is_win) {
+ # Args that are needed in addition to `{{defines}}`, `{{cflags}}`, etc.
+ _libclang_extra_args = []
+ 
++declare_args() {
++  # Extra args for libclang-based tools (e.g. `bindgen` or Crubit's
++  # `rs_bindings_from_cc`). A toolchain whose compiler command (rather than
++  # `cflags`) selects the target and its sysroot (e.g. `--target=` and
++  # `--sysroot=` in `cc`) can pass them here through its `toolchain_args`, so
++  # that the tools parse headers for the same target.
++  libclang_extra_args = []
++}
++_libclang_extra_args += libclang_extra_args
++
+ # libclang will run the system `clang` to find the "resource dir" which it
+ # places before the directory specified in `-isysroot`.
+ # https://github.com/llvm/llvm-project/blob/699e0bed4bfead826e210025bf33e5a1997c018b/clang/lib/Tooling/Tooling.cpp#L499-L510

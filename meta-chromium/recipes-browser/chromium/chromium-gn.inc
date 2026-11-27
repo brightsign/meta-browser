@@ -37,8 +37,7 @@ SRC_URI += "\
     file://disable-sanitizer.patch \
     file://chromium148-bytemuck-v1-remove-simd-LaneCount-usage.patch \
     file://0001-Replace-deprecated-max_value-with-MAX.patch;patchdir=third_party/rust/chromium_crates_io/vendor/qr_code-v2 \
-    file://crubit.patch \
-    file://verification-tokens.patch \
+    file://0014-Let-the-build-system-pass-extra-args-to-libclang-bas.patch \
 "
 
 # ARM/AArch64-specific patches.
@@ -327,6 +326,28 @@ GN_ARGS += ' \
         rust_target_triple_vendor_for_target="${TARGET_VENDOR}" \
 '
 
+# Let libclang-based tools (bindgen, Crubit) parse target headers for the
+# target, like CC does (see gn_libclang_target_args in gn-utils.inc). This is
+# the value for the default (target) toolchain; the native toolchain resets it
+# in its toolchain_args.
+GN_ARGS += 'libclang_extra_args=${@gn_libclang_target_args(d)}'
+
+# Chromium's list of standard library rlibs (stdlib_files) only covers what its
+# own Rust toolchain ships. OE's standard library is built with backtrace
+# support (symbolization), so it also links these crates.
+GN_ARGS += 'added_rust_stdlib_libs=["addr2line","adler2","gimli","miniz_oxide"]'
+
+# Since Chromium 158, Crubit is required even with a custom Rust toolchain.
+# Its tools must be built from the same compiler sources as rust-native (see
+# crubit-native), so do_configure assembles a rust_crubit_root from
+# crubit-native's tools and the Crubit support sources that the Chromium
+# tarball ships for the same Crubit revision. It lives inside the source tree
+# (like the default //third_party/rust-toolchain) so that the paths of the
+# support sources, which end up in the binaries, are relative ones.
+DEPENDS:append = " crubit-native"
+CRUBIT_ROOT = "${S}/third_party/oe-crubit"
+GN_ARGS += 'rust_crubit_root="//third_party/oe-crubit"'
+
 # This would require the Rust toolchain to use the same LLVM version as clang.
 GN_ARGS += 'toolchain_supports_rust_thin_lto=false'
 
@@ -357,7 +378,9 @@ ARM_VERSION:armv6 = "6"
 # overriding what GN wants
 TUNE_CCARGS:remove = "-mthumb"
 
-# Linking rust with partitionalloc is problematic in arm32
+# Linking rust with partitionalloc is problematic in arm32.
+# AllocToken (use_alloc_token) needs PartitionAlloc as malloc, so it is
+# disabled along with it.
 GN_ARGS:append:arm = ' \
         arm_float_abi="${ARM_FLOAT_ABI}" \
         arm_fpu="${ARM_FPU}" \
@@ -365,6 +388,7 @@ GN_ARGS:append:arm = ' \
         arm_version=${ARM_VERSION} \
         use_partition_alloc_as_malloc=false \
         enable_backup_ref_ptr_support=false \
+        use_alloc_token=false \
 '
 
 # The WebRTC code fails to build on ARMv6 when NEON is enabled.
@@ -374,7 +398,8 @@ GN_ARGS:append:armv6 = ' arm_use_neon=false'
 # Disable glibc shims on musl
 # tcmalloc does not play well with musl as of M62 (and possibly earlier).
 # https://github.com/gperftools/gperftools/issues/693
-GN_ARGS:append:libc-musl = ' use_allocator_shim=false use_partition_alloc_as_malloc=false enable_backup_ref_ptr_support=false'
+# AllocToken (use_alloc_token) needs the allocator shim, so it is disabled too.
+GN_ARGS:append:libc-musl = ' use_allocator_shim=false use_partition_alloc_as_malloc=false enable_backup_ref_ptr_support=false use_alloc_token=false'
 
 CHROMIUM_EXTRA_ARGS ?= " \
         ${@bb.utils.contains('PACKAGECONFIG', 'use-egl', '--use-angle=gles-egl', '', d)} \
@@ -538,6 +563,17 @@ do_configure() {
 	grep -qxF "${RUST_TARGET_SYS}" ${S}/build/rust/known-target-triples.txt || echo "${RUST_TARGET_SYS}" >> ${S}/build/rust/known-target-triples.txt
 	grep -qxF "${RUST_HOST_SYS}" ${S}/build/rust/known-target-triples.txt || echo "${RUST_HOST_SYS}" >> ${S}/build/rust/known-target-triples.txt
 	grep -qxF "${RUST_BUILD_SYS}" ${S}/build/rust/known-target-triples.txt || echo "${RUST_BUILD_SYS}" >> ${S}/build/rust/known-target-triples.txt
+
+	# The Crubit tools have to match the Crubit revision this Chromium uses.
+	crubit_wanted=$(sed -n "s/^CRUBIT_REVISION = '\(.*\)'$/\1/p" tools/rust/update_rust.py)
+	crubit_have=$(cat ${STAGING_DATADIR_NATIVE}/crubit/REVISION)
+	if [ "$crubit_wanted" != "$crubit_have" ]; then
+		bbfatal "Chromium needs Crubit $crubit_wanted (tools/rust/update_rust.py), but crubit-native is $crubit_have; update SRCREV_crubit in crubit-native"
+	fi
+	rm -rf ${CRUBIT_ROOT}
+	install -d ${CRUBIT_ROOT}/bin ${CRUBIT_ROOT}/lib/third_party
+	ln -s ${STAGING_BINDIR_NATIVE}/cc_bindings_from_rs ${STAGING_BINDIR_NATIVE}/rs_bindings_from_cc ${CRUBIT_ROOT}/bin/
+	cp -r ${S}/third_party/rust-toolchain/lib/third_party/crubit ${CRUBIT_ROOT}/lib/third_party/
 
 	gn gen --args='${GN_ARGS}' "${OUTPUT_DIR}"
 }

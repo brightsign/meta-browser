@@ -13,13 +13,11 @@ Signed-off-by: Raphael Kubo da Costa <kubo@igalia.com>
  chrome/installer/linux/common/wrapper | 4 +++-
  1 file changed, 3 insertions(+), 1 deletion(-)
 
-diff --git a/chrome/installer/linux/common/wrapper b/chrome/installer/linux/common/wrapper
-index aaa46bf..7d8c8dd 100755
 --- a/chrome/installer/linux/common/wrapper
 +++ b/chrome/installer/linux/common/wrapper
-@@ -36,5 +36,8 @@
- exec > >(exec cat)
- exec 2> >(exec cat >&2)
+@@ -42,5 +42,8 @@ if [ -v chrome_posixly_correct ]; then
+   export POSIXLY_CORRECT="$chrome_posixly_correct"
+ fi
  
 +# Modified in do_install() in chromium-gn.inc.
 +CHROME_EXTRA_ARGS=""

@@ -47,6 +47,20 @@ def gn_target_arch_name(d):
                  'GN_TARGET_ARCH_NAME variable could not be found.')
     return name
 
+def gn_string_list(args):
+    return '[' + ', '.join('"%s"' % a for a in args) + ']'
+
+def gn_libclang_target_args(d):
+    """Args for libclang-based tools (bindgen, Crubit) parsing target headers.
+
+    They do not get the compiler command, so give them the target triple,
+    tune flags and sysroot that CC carries (see
+    0014-Let-the-build-system-pass-extra-args-to-libclang-bas.patch).
+    """
+    return gn_string_list(
+        ['--target=' + d.getVar('HOST_SYS')] +
+        d.expand('${HOST_CC_ARCH}${TOOLCHAIN_OPTIONS}').split())
+
 def write_toolchain_file(d, file_path):
     """Creates a complete GN toolchain file in |file_path|."""
     import string
@@ -70,6 +84,7 @@ def write_toolchain_file(d, file_path):
         '    current_cpu = "${current_cpu}"\n'
         '    current_os = "linux"\n'
         '    is_clang = true\n'
+        '    libclang_extra_args = ${libclang_extra_args}\n'
         '  }\n'
         '}\n'
     )
@@ -86,6 +101,9 @@ def write_toolchain_file(d, file_path):
         'extra_cppflags': d.expand('${BUILD_CPPFLAGS}'),
         'extra_cxxflags': d.expand('${BUILD_CXXFLAGS}'),
         'extra_ldflags': d.expand('${BUILD_LDFLAGS}'),
+        # Native code builds against the build host's headers, like BUILD_CC.
+        # This overrides the target's libclang_extra_args from GN_ARGS.
+        'libclang_extra_args': gn_string_list([]),
     }
     target_toolchain = {
         'toolchain_name': 'yocto_target',
@@ -99,6 +117,9 @@ def write_toolchain_file(d, file_path):
         'extra_cppflags': d.expand('${CPPFLAGS}'),
         'extra_cxxflags': d.expand('${CXXFLAGS}'),
         'extra_ldflags': d.expand('${LDFLAGS}'),
+        # GN does not apply toolchain_args to the default toolchain, which
+        # this one is, so chromium-gn.inc also passes this value in GN_ARGS.
+        'libclang_extra_args': gn_libclang_target_args(d),
     }
 
     with open(file_path, 'w') as toolchain_file:
