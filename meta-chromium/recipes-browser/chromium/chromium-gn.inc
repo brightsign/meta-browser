@@ -38,6 +38,7 @@ SRC_URI += "\
     file://chromium148-bytemuck-v1-remove-simd-LaneCount-usage.patch \
     file://0001-Replace-deprecated-max_value-with-MAX.patch;patchdir=third_party/rust/chromium_crates_io/vendor/qr_code-v2 \
     file://0014-Let-the-build-system-pass-extra-args-to-libclang-bas.patch \
+    file://0015-v8-Pass-the-target-and-a-matching-libclang-to-metagen.patch \
 "
 
 # ARM/AArch64-specific patches.
@@ -331,6 +332,13 @@ GN_ARGS += ' \
 # the value for the default (target) toolchain; the native toolchain resets it
 # in its toolchain_args.
 GN_ARGS += 'libclang_extra_args=${@gn_libclang_target_args(d)}'
+
+# V8's metagen parses V8's headers with libclang too. Use clang-native's
+# libclang, which matches the builtin headers that metagen parses against,
+# rather than the prebuilt LLVM snapshot in //third_party/llvm-libclang (see
+# 0015-v8-Pass-the-target-and-a-matching-libclang-to-metagen.patch).
+GN_ARGS += 'v8_metagen_libclang_so="${STAGING_LIBDIR_NATIVE}/libclang.so"'
+GN_ARGS += 'v8_metagen_libclang_bindings_dir="${STAGING_LIBDIR_NATIVE}/${PYTHON_DIR}/site-packages"'
 
 # Chromium's list of standard library rlibs (stdlib_files) only covers what its
 # own Rust toolchain ships. OE's standard library is built with backtrace
