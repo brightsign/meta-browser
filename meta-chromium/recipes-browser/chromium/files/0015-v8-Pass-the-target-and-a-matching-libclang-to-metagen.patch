@@ -1,0 +1,76 @@
+From: Caner Altinbasak <cal@brightsign.biz>
+Date: Sat, 28 Nov 2026 16:00:00 +0000
+Subject: [PATCH] v8: Pass the target and a matching libclang to metagen
+
+V8's metagen parses V8's headers with libclang, using the compile flags
+of a V8 target. In OpenEmbedded the target triple, the sysroot and the
+tune flags are part of the toolchain's compiler command instead, so
+metagen parsed the headers for the build host's architecture. Building
+for 32-bit ARM fails with "unsupported option '-mfpu=' for target
+'x86_64-unknown-linux-gnu'" and "Target architecture arm is only
+supported on arm and ia32 host", and for AArch64 with "unsupported
+option '-mbranch-protection='".
+
+Pass the libclang_extra_args of the toolchain (see
+0014-Let-the-build-system-pass-extra-args-to-libclang-bas.patch) to
+metagen with --extra-flag.
+
+The libclang in //third_party/llvm-libclang is a prebuilt LLVM 24
+snapshot, which does not match the builtin headers of the clang that
+metagen is pointed at (e.g. AArch64's arm_vector_types.h), so the build
+uses v8_metagen_libclang_so and v8_metagen_libclang_bindings_dir with
+clang-native's libclang instead. That mode passes clang_version as
+--expect-libclang-major, which must be a number; OpenEmbedded sets
+clang_version to "latest", so leave that check out in that case.
+
+Upstream-Status: Inappropriate [OE-specific cross-compilation setup]
+---
+--- a/v8/BUILD.gn
++++ b/v8/BUILD.gn
+@@ -14,6 +14,7 @@
+ import("//build/config/mips.gni")
+ import("//build/config/riscv.gni")
+ import("//build/config/sanitizers/sanitizers.gni")
++import("//build/rust/gni_impl/libclang_args.gni")
+ import("//build/toolchain/kythe.gni")
+ import("//build_overrides/build.gni")
+ import("//third_party/icu/config.gni")
+@@ -2700,12 +2701,19 @@
+         v8_metagen_libclang_so,
+         "--libclang-bindings-dir",
+         v8_metagen_libclang_bindings_dir,
+-
+-        # The toolchain major, so metagen can warn if the loaded libclang is
+-        # out of step with clang.
+-        "--expect-libclang-major",
+-        clang_version,
+       ]
++
++      # OpenEmbedded sets clang_version to "latest" (see 0008-Use-the-correct-
++      # path-to-libclang_rt.builtins.a.patch), which isn't the version number
++      # metagen expects here.
++      if (clang_version != "latest") {
++        args += [
++          # The toolchain major, so metagen can warn if the loaded libclang is
++          # out of step with clang.
++          "--expect-libclang-major",
++          clang_version,
++        ]
++      }
+     } else {
+       args += [
+         "--libclang-dir",
+@@ -2724,6 +2732,13 @@
+         args += [ "--extra-flag=$flag" ]
+       }
+     }
++
++    # libclang does not get the compiler command, so pass the target, tune
++    # flags and sysroot of a toolchain whose compiler command selects them.
++    # See libclang_extra_args in //build/rust/gni_impl/libclang_args.gni.
++    foreach(flag, libclang_extra_args) {
++      args += [ "--extra-flag=$flag" ]
++    }
+   }
+ }
+ 
