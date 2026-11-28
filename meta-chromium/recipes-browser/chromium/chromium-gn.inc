@@ -356,6 +356,13 @@ DEPENDS:append = " crubit-native"
 CRUBIT_ROOT = "${S}/third_party/oe-crubit"
 GN_ARGS += 'rust_crubit_root="//third_party/oe-crubit"'
 
+# Crubit's cc_bindings_from_rs is built on rustc's own crates and, to generate
+# the bindings for core, alloc and std, compiles a small #![feature(no_core)]
+# crate. Like rustc (see 0009-Adjust-the-Rust-build-to-our-needs.patch), it
+# must be allowed to use unstable features. Otherwise it reports error E0554,
+# carries on and generates different bindings.
+export RUSTC_BOOTSTRAP = "1"
+
 # This would require the Rust toolchain to use the same LLVM version as clang.
 GN_ARGS += 'toolchain_supports_rust_thin_lto=false'
 
