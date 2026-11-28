@@ -89,7 +89,7 @@ jobs:
           
       - name: Start EC2 runner with retry
         id: start-ec2-runner
-        uses: brightsign/ec2-github-runner@0fa8b183dd4124fd191ccdbc48b68f0ea46a9634
+        uses: brightsign/ec2-github-runner@3ef5e07bd58c60757b26c39b8cf25f234df7b974
         timeout-minutes: 15  # Allow more time for registration
         with:
           mode: start
@@ -145,7 +145,7 @@ jobs:
           role-session-name: mb-cleanup-${{ github.run_id }}
 
       - name: Stop EC2 runner
-        uses: brightsign/ec2-github-runner@0fa8b183dd4124fd191ccdbc48b68f0ea46a9634
+        uses: brightsign/ec2-github-runner@3ef5e07bd58c60757b26c39b8cf25f234df7b974
         with:
           mode: stop
           github-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}

@@ -71,7 +71,7 @@ jobs:
       # Start EC2 runner for cleanup
       - name: Start EC2 runner
         id: start-runner
-        uses: brightsign/ec2-github-runner@0fa8b183dd4124fd191ccdbc48b68f0ea46a9634
+        uses: brightsign/ec2-github-runner@3ef5e07bd58c60757b26c39b8cf25f234df7b974
         with:
           mode: start
           github-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -258,7 +258,7 @@ jobs:
           role-to-assume: ${{ inputs.aws_arn_role }}
 
       - name: Stop EC2 runner
-        uses: brightsign/ec2-github-runner@0fa8b183dd4124fd191ccdbc48b68f0ea46a9634
+        uses: brightsign/ec2-github-runner@3ef5e07bd58c60757b26c39b8cf25f234df7b974
         with:
           mode: stop
           github-app-private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
