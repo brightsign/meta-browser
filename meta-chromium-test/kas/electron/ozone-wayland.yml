@@ -5,6 +5,7 @@ local_conf_header:
   electron-ozone-wayland: |
     PREFERRED_PROVIDER_electron = "electron-ozone-wayland"
     PACKAGECONFIG:append:pn-electron-ozone-wayland = " proprietary-codecs"
-    # Enable Wayland as a distribution feature
-    DISTRO_FEATURES:append = " wayland"
+    # Enable Wayland as a distribution feature. With systemd, the default
+    # init manager, Weston also needs PAM.
+    DISTRO_FEATURES:append = " wayland pam"
     IMAGE_FEATURES:append = " splash package-management ssh-server-dropbear hwcodecs weston"
