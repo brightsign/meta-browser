@@ -1,0 +1,40 @@
+header:
+  version: 11
+
+# Layer revisions validated with Chromium 160.0.8181.0 on master (blacksail).
+# The poky combo repository is no longer updated on master, so bitbake,
+# openembedded-core and meta-yocto are separate repositories.
+repos:
+  meta-browser:
+    layers:
+      meta-chromium:
+      meta-chromium-test:
+  bitbake:
+    url: https://git.openembedded.org/bitbake
+    commit: "f15f5ca8a3b9fe4ff00c99cfb0d6d3b29bea8120"
+    layers:
+      .: disabled
+  openembedded-core:
+    url: https://git.openembedded.org/openembedded-core
+    commit: "39019629a4ad25557f120ec98305a4a2ad6a8558"
+    layers:
+      meta:
+  meta-yocto:
+    url: https://git.yoctoproject.org/meta-yocto
+    commit: "6ee74fbbe3a36dabb7f8f85ee10691eaf8aa3252"
+    layers:
+      meta-poky:
+      meta-yocto-bsp:
+  meta-oe:
+    url: https://github.com/openembedded/meta-openembedded
+    commit: "5817caadfceaf7a5b043046b56c9c85857903d5d"
+    layers:
+      meta-oe:
+      meta-networking:
+      meta-multimedia:
+      meta-python:
+  meta-clang:
+    url: https://github.com/kraj/meta-clang
+    commit: "555882484074bbc97f3bd2e6ced7c34f1ad548f8"
+    layers:
+      .:
