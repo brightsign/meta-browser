@@ -26,7 +26,7 @@ on:
         description: 'EC2 instance type'
         required: false
         type: string
-        default: c6a.4xlarge
+        default: c8id.8xlarge
 
       leave_ec2_instance_running:
         description: 'Leave EC2 instance running after use'
