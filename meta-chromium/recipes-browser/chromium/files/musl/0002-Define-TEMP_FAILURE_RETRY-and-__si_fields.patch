@@ -27,10 +27,10 @@ Signed-off-by: Khem Raj <raj.khem@gmail.com>
 +
  namespace {
  
- struct arch_sigsys {
+ #if defined(SYS_SECCOMP)
 --- a/sandbox/linux/suid/sandbox.c
 +++ b/sandbox/linux/suid/sandbox.c
-@@ -44,6 +44,15 @@
+@@ -51,6 +51,15 @@
  
  static bool DropRoot();
  

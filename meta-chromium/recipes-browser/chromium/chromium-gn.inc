@@ -33,19 +33,16 @@ SRC_URI += "\
     file://0001-Fix-building-gpu_host_impl.cc-on-Linux.patch \
     ${@ '' if rust_is_newer_than_190(d) else 'file://chromium-142-crabbyavif-rust18x.patch'} \
     file://fix-SYS_SECCOMP-redefinition.patch \
-    file://use-adler2.patch \
     file://chromium-145-zip_ffi_glue-use-edition2024.patch \
-    file://0014-devtools-fix-import-meta-main-for-older-nodejs.patch \
-    file://fix-cpp26-octal-literals.patch \
-    file://fix-clang20-defaulted-operator-crash.patch \
-    file://fix-xr-rigid-transform-incomplete-type.patch \
+    file://disable-sanitizer.patch \
+    file://chromium148-bytemuck-v1-remove-simd-LaneCount-usage.patch \
+    file://0001-Replace-deprecated-max_value-with-MAX.patch;patchdir=third_party/rust/chromium_crates_io/vendor/qr_code-v2 \
+    file://0014-Let-the-build-system-pass-extra-args-to-libclang-bas.patch \
+    file://0015-v8-Pass-the-target-and-a-matching-libclang-to-metagen.patch \
 "
 
 # ARM/AArch64-specific patches.
-SRC_URI:append:aarch64 = "\
-    file://fix-mksnapshot-clang20-miscompile.patch \
-    ${@bb.utils.contains('TUNE_FEATURES', 'crypto', '', ' file://arm/0001-Fix-AES-crypto-SIGILL-on-rpi4-64.patch', d)} \
-"
+SRC_URI:append:aarch64 = "${@bb.utils.contains('TUNE_FEATURES', 'crypto', '', ' file://arm/0001-Fix-AES-crypto-SIGILL-on-rpi4-64.patch', d)}"
 
 # musl-specific patches.
 SRC_URI:append:libc-musl = "\
@@ -72,13 +69,15 @@ DEPENDS += " \
     ${@bb.utils.contains('DISTRO_FEATURES', 'alsa', 'alsa-lib', '', d)} \
     ${@bb.utils.contains('DISTRO_FEATURES', 'x11', 'at-spi2-core', '', d)} \
     atk \
+    bindgen-cli-native \
     bison-native \
     cairo \
     curl \
     expat \
     flac \
     glib-2.0 \
-    gn-native \
+    chromium-gn-native \
+    go-cross-${TUNE_PKGARCH} \
     gperf-native \
     gtk+3 \
     jpeg \
@@ -122,7 +121,7 @@ BUILD_CC:toolchain-clang = "clang"
 BUILD_CXX:toolchain-clang = "clang++"
 BUILD_LD:toolchain-clang = "clang"
 
-PACKAGECONFIG ??= "upower use-egl use-v4l2"
+PACKAGECONFIG ??= "upower use-egl use-vaapi use-v4l2"
 
 # this makes sure the dependencies for the EGL mode are present; otherwise, the configure scripts
 # automatically and silently fall back to GLX
@@ -133,11 +132,6 @@ PACKAGECONFIG[use-egl] = ",,virtual/egl virtual/libgles2"
 # and command-line switches (extra dependencies should not
 # be necessary but are OK to add).
 PACKAGECONFIG[component-build] = ""
-
-#  As of Chromium 138, libc++ is required unconditionally.
-# https://docs.google.com/document/d/193ig0qeM23rK1yH6bW14O3zIgVztyKaY4R1XRwgmUFk/edit?usp=sharing
-# Force use_custom_libcxx=true as Chromium 138+ requires libc++
-GN_ARGS += "use_custom_libcxx=true"
 
 PACKAGECONFIG[cups] = "use_cups=true,use_cups=false,cups"
 PACKAGECONFIG[gtk4] = ""
@@ -171,6 +165,12 @@ GN_ARGS = " \
         use_pulseaudio=${@bb.utils.contains('DISTRO_FEATURES', 'pulseaudio', 'true', 'false', d)} \
         use_system_libjpeg=true \
 "
+
+#  As of Chromium 138, libc++ is required unconditionally.
+# https://docs.google.com/document/d/193ig0qeM23rK1yH6bW14O3zIgVztyKaY4R1XRwgmUFk/edit?usp=sharing
+# Force use_custom_libcxx=true as Chromium 138+ requires libc++
+GN_ARGS += "use_custom_libcxx=true"
+
 # Not enabled by default, because the freetype version from oe-core
 # often isn't compatible, e.g. freetype-2.11 isn't compatible with
 # chromium-94
@@ -204,15 +204,20 @@ GN_ARGS += "use_lld=true use_gold=false"
 # file and other utilities are unable to read a 32-bit binary this size, which
 # causes it not to be stripped.
 # The solution is two-fold:
-# 1. Override DEBUG_FLAGS to remove -g, preventing Yocto from injecting debug
-#    flags that override GN's -g0. With LTO, debug sections can exceed 4GB
-#    causing R_X86_64_32 relocation overflow during linking.
-#    Note: We override DEBUG_FLAGS directly because DEBUG_LEVELFLAG does not
-#    exist in scarthgap (it was introduced in a later Yocto release).
+# 1. Set DEBUG_LEVELFLAG as needed, which is used in both FULL_OPTIMIZATION
+#    and DEBUG_OPTIMIZATION.
 # 2. Explicitly pass symbol_level=0 to GN. This causes -g0 to be passed
 #    instead, so that if DEBUG_BUILD is not set GN will not create a huge debug
-#    binary anyway.
-DEBUG_FLAGS = "-feliminate-unused-debug-types ${DEBUG_PREFIX_MAP}"
+#    binary anyway. Since our compiler flags are passed after GN's, -g0 does
+#    not cause any issues if DEBUG_BUILD is set, as -g1 will be passed later.
+DEBUG_LEVELFLAG = "-g1"
+# For ARM builds, completely remove debug flags that cause binary size issues
+# This prevents the "output file too large" linker error on ARM32
+DEBUG_LEVELFLAG:arm = ""
+# scarthgap's bitbake.conf has no DEBUG_LEVELFLAG: its DEBUG_FLAGS starts with
+# a plain "-g" (full debug info, which overflows 32-bit DWARF offsets when
+# linking chrome). Put DEBUG_LEVELFLAG there instead.
+DEBUG_FLAGS = "${DEBUG_LEVELFLAG} -feliminate-unused-debug-types ${DEBUG_PREFIX_MAP}"
 GN_ARGS += "symbol_level=0"
 
 # Disable Chrome Remote Desktop (aka Chromoting) support. Building host support
@@ -325,6 +330,42 @@ GN_ARGS += ' \
         rust_target_triple_vendor_for_target="${TARGET_VENDOR}" \
 '
 
+# Let libclang-based tools (bindgen, Crubit) parse target headers for the
+# target, like CC does (see gn_libclang_target_args in gn-utils.inc). This is
+# the value for the default (target) toolchain; the native toolchain resets it
+# in its toolchain_args.
+GN_ARGS += 'libclang_extra_args=${@gn_libclang_target_args(d)}'
+
+# V8's metagen parses V8's headers with libclang too. Use clang-native's
+# libclang, which matches the builtin headers that metagen parses against,
+# rather than the prebuilt LLVM snapshot in //third_party/llvm-libclang (see
+# 0015-v8-Pass-the-target-and-a-matching-libclang-to-metagen.patch).
+GN_ARGS += 'v8_metagen_libclang_so="${STAGING_LIBDIR_NATIVE}/libclang.so"'
+GN_ARGS += 'v8_metagen_libclang_bindings_dir="${STAGING_LIBDIR_NATIVE}/${PYTHON_DIR}/site-packages"'
+
+# Chromium's list of standard library rlibs (stdlib_files) only covers what its
+# own Rust toolchain ships. OE's standard library is built with backtrace
+# support (symbolization), so it also links these crates.
+GN_ARGS += 'added_rust_stdlib_libs=["addr2line","adler2","gimli","miniz_oxide"]'
+
+# Since Chromium 158, Crubit is required even with a custom Rust toolchain.
+# Its tools must be built from the same compiler sources as rust-native (see
+# crubit-native), so do_configure assembles a rust_crubit_root from
+# crubit-native's tools and the Crubit support sources that the Chromium
+# tarball ships for the same Crubit revision. It lives inside the source tree
+# (like the default //third_party/rust-toolchain) so that the paths of the
+# support sources, which end up in the binaries, are relative ones.
+DEPENDS:append = " crubit-native"
+CRUBIT_ROOT = "${S}/third_party/oe-crubit"
+GN_ARGS += 'rust_crubit_root="//third_party/oe-crubit"'
+
+# Crubit's cc_bindings_from_rs is built on rustc's own crates and, to generate
+# the bindings for core, alloc and std, compiles a small #![feature(no_core)]
+# crate. Like rustc (see 0009-Adjust-the-Rust-build-to-our-needs.patch), it
+# must be allowed to use unstable features. Otherwise it reports error E0554,
+# carries on and generates different bindings.
+export RUSTC_BOOTSTRAP = "1"
+
 # This would require the Rust toolchain to use the same LLVM version as clang.
 GN_ARGS += 'toolchain_supports_rust_thin_lto=false'
 
@@ -355,7 +396,9 @@ ARM_VERSION:armv6 = "6"
 # overriding what GN wants
 TUNE_CCARGS:remove = "-mthumb"
 
-# Linking rust with partitionalloc is problematic in arm32
+# Linking rust with partitionalloc is problematic in arm32.
+# AllocToken (use_alloc_token) needs PartitionAlloc as malloc, so it is
+# disabled along with it.
 GN_ARGS:append:arm = ' \
         arm_float_abi="${ARM_FLOAT_ABI}" \
         arm_fpu="${ARM_FPU}" \
@@ -363,6 +406,7 @@ GN_ARGS:append:arm = ' \
         arm_version=${ARM_VERSION} \
         use_partition_alloc_as_malloc=false \
         enable_backup_ref_ptr_support=false \
+        use_alloc_token=false \
 '
 
 # The WebRTC code fails to build on ARMv6 when NEON is enabled.
@@ -372,13 +416,14 @@ GN_ARGS:append:armv6 = ' arm_use_neon=false'
 # Disable glibc shims on musl
 # tcmalloc does not play well with musl as of M62 (and possibly earlier).
 # https://github.com/gperftools/gperftools/issues/693
-GN_ARGS:append:libc-musl = ' use_allocator_shim=false use_partition_alloc_as_malloc=false enable_backup_ref_ptr_support=false'
+# AllocToken (use_alloc_token) needs the allocator shim, so it is disabled too.
+GN_ARGS:append:libc-musl = ' use_allocator_shim=false use_partition_alloc_as_malloc=false enable_backup_ref_ptr_support=false use_alloc_token=false'
 
 CHROMIUM_EXTRA_ARGS ?= " \
         ${@bb.utils.contains('PACKAGECONFIG', 'use-egl', '--use-angle=gles-egl', '', d)} \
         ${@bb.utils.contains('PACKAGECONFIG', 'kiosk-mode', '--kiosk --no-first-run --incognito', '', d)} \
         ${@bb.utils.contains('PACKAGECONFIG', 'gtk4', '--gtk-version=4', '', d)} \
-        ${@bb.utils.contains('PACKAGECONFIG', 'use-v4l2', '--ozone-platform-hint=wayland --enable-features=AcceleratedVideoDecoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL', '', d)} \
+        ${@bb.utils.contains('PACKAGECONFIG', 'use-v4l2', '--ozone-platform-hint=wayland --enable-features=AcceleratedVideoDecoder', '', d)} \
 "
 
 # V8's JIT infrastructure requires binaries such as mksnapshot and
@@ -516,15 +561,7 @@ addtask copy_clang_library after do_add_clang_latest before do_compile
 do_copy_target_rustlibs () {
     # Chromium needs a single Rust sysroot that contains the rustlibs for both
     # the host and target, so we copy the target rustlibs to the native sysroot.
-    # On scarthgap, rust-cross and libstd-rs both populate the target rustlib
-    # directory, and their rlibs have different symbol hashes. Chromium's
-    # find_std_rlibs.py picks up duplicates causing link failures. Clean out
-    # stale rlibs before copying fresh ones from libstd-rs.
     rustlib_src_dir="${STAGING_LIBDIR}/rustlib/${TARGET_ARCH}"*
-    if [ -d "${STAGING_LIBDIR_NATIVE}/rustlib/${RUST_TARGET_SYS}/lib" ]; then
-        rm -f "${STAGING_LIBDIR_NATIVE}/rustlib/${RUST_TARGET_SYS}/lib"/*.rlib
-        rm -f "${STAGING_LIBDIR_NATIVE}/rustlib/${RUST_TARGET_SYS}/lib"/*.rmeta
-    fi
     cp -r $rustlib_src_dir "${STAGING_LIBDIR_NATIVE}/rustlib"
 }
 addtask copy_target_rustlibs after do_configure before do_compile
@@ -544,6 +581,17 @@ do_configure() {
 	grep -qxF "${RUST_TARGET_SYS}" ${S}/build/rust/known-target-triples.txt || echo "${RUST_TARGET_SYS}" >> ${S}/build/rust/known-target-triples.txt
 	grep -qxF "${RUST_HOST_SYS}" ${S}/build/rust/known-target-triples.txt || echo "${RUST_HOST_SYS}" >> ${S}/build/rust/known-target-triples.txt
 	grep -qxF "${RUST_BUILD_SYS}" ${S}/build/rust/known-target-triples.txt || echo "${RUST_BUILD_SYS}" >> ${S}/build/rust/known-target-triples.txt
+
+	# The Crubit tools have to match the Crubit revision this Chromium uses.
+	crubit_wanted=$(sed -n "s/^CRUBIT_REVISION = '\(.*\)'$/\1/p" tools/rust/update_rust.py)
+	crubit_have=$(cat ${STAGING_DATADIR_NATIVE}/crubit/REVISION)
+	if [ "$crubit_wanted" != "$crubit_have" ]; then
+		bbfatal "Chromium needs Crubit $crubit_wanted (tools/rust/update_rust.py), but crubit-native is $crubit_have; update SRCREV_crubit in crubit-native"
+	fi
+	rm -rf ${CRUBIT_ROOT}
+	install -d ${CRUBIT_ROOT}/bin ${CRUBIT_ROOT}/lib/third_party
+	ln -s ${STAGING_BINDIR_NATIVE}/cc_bindings_from_rs ${STAGING_BINDIR_NATIVE}/rs_bindings_from_cc ${CRUBIT_ROOT}/bin/
+	cp -r ${S}/third_party/rust-toolchain/lib/third_party/crubit ${CRUBIT_ROOT}/lib/third_party/
 
 	gn gen --args='${GN_ARGS}' "${OUTPUT_DIR}"
 }
@@ -590,8 +638,8 @@ do_install() {
 	# A wrapper for the proprietary Google Chrome version already exists.
 	# We can just use that one instead of reinventing the wheel.
 	WRAPPER_FILE=${S}/chrome/installer/linux/common/wrapper
-	sed -e "s,@@CHANNEL@@,stable,g" \
-		-e "s,@@PROGNAME@@,chromium-bin,g" \
+	sed -e "s,@@channel,stable,g" \
+		-e "s,@@PROGNAME,chromium-bin,g" \
 		${WRAPPER_FILE} > chromium-wrapper
 	install -m 0755 chromium-wrapper ${D}${libdir}/chromium/chromium-wrapper
 	ln -s ${libdir}/chromium/chromium-wrapper ${D}${bindir}/chromium
