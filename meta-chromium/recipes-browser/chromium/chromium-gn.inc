@@ -561,8 +561,13 @@ addtask copy_clang_library after do_add_clang_latest before do_compile
 do_copy_target_rustlibs () {
     # Chromium needs a single Rust sysroot that contains the rustlibs for both
     # the host and target, so we copy the target rustlibs to the native sysroot.
-    rustlib_src_dir="${STAGING_LIBDIR}/rustlib/${TARGET_ARCH}"*
-    cp -r $rustlib_src_dir "${STAGING_LIBDIR_NATIVE}/rustlib"
+    # No sysroot manifest tracks the copies, so remove an earlier copy first:
+    # after a Rust version change, its rlibs would sit next to the new ones
+    # with other hashes, and find_std_rlibs.py could pick the stale ones.
+    for rustlib_src_dir in "${STAGING_LIBDIR}/rustlib/${TARGET_ARCH}"*; do
+        rm -rf "${STAGING_LIBDIR_NATIVE}/rustlib/$(basename "$rustlib_src_dir")"
+        cp -r "$rustlib_src_dir" "${STAGING_LIBDIR_NATIVE}/rustlib"
+    done
 }
 addtask copy_target_rustlibs after do_configure before do_compile
 
