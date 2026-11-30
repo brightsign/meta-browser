@@ -14,8 +14,9 @@ This layer depends on:
   - branch: master
   - revision: HEAD
 
-* URI: git://github.com/kraj/meta-clang
-  - branch: scarthgap-clang20
+* URI: https://github.com/caneraltinbasak/meta-clang
+  - branch: scarthgap-clang23 (clang 23.1.5; kraj/meta-clang has no such
+    branch yet)
   - revision: HEAD
 
 * URI: git://git.yoctoproject.org/meta-lts-mixins
@@ -129,6 +130,21 @@ recipes to build correctly.
 This is particularly a problem for the toolchain (i.e. LLVM/clang and Rust).
 Chromium needs a more recent version of Rust than OE Core provides for
 scarthgap, which is why we depend on meta-lts-mixins' `scarthgap/rust` branch.
+It also needs clang 23, from meta-clang's `scarthgap-clang23` branch: older
+meta-clang branches, with clang 20 or earlier, cannot build it.
+
+meta-chromium also carries newer versions of some recipes. They replace the
+scarthgap ones for the whole build, not only for Chromium:
+
+* Node.js 26 (`nodejs`), instead of meta-oe's Node.js 20.
+* libxkbcommon 1.7.0, instead of poky's 1.6.0.
+
+Fixes that scarthgap later gets for those two recipes, security fixes
+included, do not apply while meta-chromium's versions are in use.
+
+meta-chromium's `rust_%.bbappend` also makes rust-native install `rustc-dev`,
+which crubit-native links against. This changes rust-native's signature, so
+it no longer matches sstate built without meta-chromium.
 
 ## PACKAGECONFIG knobs
 
