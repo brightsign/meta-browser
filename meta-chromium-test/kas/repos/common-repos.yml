@@ -8,7 +8,7 @@ repos:
       meta-chromium-test:
   meta-oe:
     url: https://github.com/openembedded/meta-openembedded
-    commit: "5124ac4a658899158f4a7a2ddf1d2ca931ec7d0e"
+    commit: "96c2c78e13ff1b954715ff3c6d26bddd50a02509"
     layers:
       meta-oe:
       meta-networking:
@@ -16,19 +16,19 @@ repos:
       meta-python:
   poky:
     url: https://github.com/yoctoproject/poky.git
-    commit: "6a3d16d7b8b9adc096a048e0b2ad463688a23dec"
+    commit: "1397cd85032d1582fa4f2512a3f378d71ca39291"
     layers:
       meta:
       meta-poky:
       meta-yocto-bsp:
   meta-clang:
-    url: https://github.com/kraj/meta-clang
-    commit: "f26bab34e6c208149fe1ad04521864b663489f4d"
+    url: https://github.com/caneraltinbasak/meta-clang
+    commit: "45b1962fb5f88da32041200f14bbabc2e64e20ad"
     layers:
       .:
   meta-lts-mixins:
     url: https://git.yoctoproject.org/git/meta-lts-mixins
-    commit: "c19b6da5a3afd3c892b3b1b44983e993ac6d5308"
+    commit: "aab2170013dc2e82444cc3acccba73574885b86c"
     layers:
       .:
 
@@ -36,3 +36,7 @@ local_conf_header:
   scarthgap: |
     BBMASK += "poky/meta/recipes-devtools/rust"
     BBMASK += "meta-lts-mixins/recipes-gnome/librsvg"
+    # kas 5 defaults to nodistro. Since wrynose, nodistro's DISTRO_FEATURES
+    # include these (poky's defaults on scarthgap); scarthgap's do not, and
+    # Chromium and Weston need opengl.
+    DISTRO_FEATURES:append = " opengl ptest multiarch wayland vulkan"
