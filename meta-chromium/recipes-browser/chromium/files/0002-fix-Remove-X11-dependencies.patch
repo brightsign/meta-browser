@@ -1,0 +1,71 @@
+From a1b544e401fee3aff490de23c0c4749d797d4448 Mon Sep 17 00:00:00 2001
+From: Caner Altinbasak <cal@brightsign.biz>
+Date: Tue, 29 Jul 2025 13:35:16 +0100
+Subject: [PATCH] fix: Remove X11 dependencies from non-X11 builds
+
+Electron introduces X11 dependencies unconditionally in the Linux
+ozone platform backend. This patch gates xshmfence, x11 event deps
+and X11-specific code behind ozone_platform_x11 checks so that
+wayland-only builds do not pull in X11.
+
+Upstream-Status: Inappropriate [OE-specific]
+---
+ electron/BUILD.gn                                           |    8 +++++---
+ electron/shell/browser/api/electron_api_desktop_capturer.cc |    2 ++
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+
+--- a/electron/BUILD.gn	2026-11-30 22:19:02.001635649 +0000
++++ b/electron/BUILD.gn	2026-11-30 22:19:08.537544981 +0000
+@@ -845,7 +845,6 @@
+     }
+   }
+   if (is_linux) {
+-    libs = [ "xshmfence" ]
+     deps += [
+       ":electron_gtk_stubs",
+       ":libnotify_loader",
+@@ -858,8 +857,6 @@
+       "//device/bluetooth",
+       "//third_party/crashpad/crashpad/client",
+       "//ui/base/ime/linux",
+-      "//ui/events/devices/x11",
+-      "//ui/events/platform/x11",
+       "//ui/gtk:gtk_config",
+       "//ui/linux:display_server_utils",
+       "//ui/linux:linux_ui",
+@@ -868,10 +865,15 @@
+     ]
+     if (ozone_platform_x11) {
+       sources += filenames.lib_sources_linux_x11
++      libs = [ "xshmfence" ]
+       public_deps += [
+         "//ui/base/x",
+         "//ui/ozone/platform/x11",
+       ]
++      deps += [
++        "//ui/events/devices/x11",
++        "//ui/events/platform/x11",
++      ]
+     }
+     configs += [ ":gio_unix" ]
+     defines += [
+--- a/electron/shell/browser/api/electron_api_desktop_capturer.cc	2026-11-30 22:19:02.005635594 +0000
++++ b/electron/shell/browser/api/electron_api_desktop_capturer.cc	2026-11-30 22:19:08.541544925 +0000
+@@ -62,6 +62,7 @@
+ 
+ namespace {
+ #if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(SUPPORTS_OZONE_X11)
+ // Private function in ui/base/x/x11_display_util.cc
+ base::flat_map<x11::RandR::Output, int> GetMonitors(
+     std::pair<uint32_t, uint32_t> version,
+@@ -156,6 +157,7 @@
+   return monitor_atom_to_display;
+ }
+ #endif
++#endif
+ 
+ // A PipeWire capturer's portal session asks for `persistent` and tries
+ // `restore_token`; the issued token is kept under the capturer's source id.
+-- 
+2.39.5

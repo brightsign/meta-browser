@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Caner Altinbasak <cal@brightsign.biz>
+Date: Tue, 1 Dec 2026 02:00:00 +0000
+Subject: [PATCH] fix: Run Electron's snapshot and code-cache tools through QEMU
+
+Electron 46 runs node_mksnapshot and the electron_natives_codecache
+tools at build time to embed Node's startup snapshot and the builtins'
+code cache. It enables them when host_os == target_os, which holds for
+every Yocto build. The tools are built in v8_snapshot_toolchain, which
+meta-chromium sets to the target toolchain, so they cannot run on the
+build host directly.
+
+Prefix them with v8-qemu-wrapper.sh, as 0002-v8-qemu-wrapper.patch does
+for V8's mksnapshot.
+
+Upstream-Status: Inappropriate [embedder specific]
+---
+ electron/BUILD.gn                        | 2 ++
+ third_party/electron_node/unofficial.gni | 1 +
+ 2 files changed, 3 insertions(+)
+
+--- a/electron/BUILD.gn
++++ b/electron/BUILD.gn
+@@ -1134,6 +1134,7 @@
+       _out = "$root_gen_dir/electron_natives_code_cache_" + _f.name + ".cc"
+       outputs = [ _out ]
+       args = [
++        "./v8-qemu-wrapper.sh",
+         "./" + rebase_path(_gen_dir + "/electron_natives_codecache",
+                            root_build_dir),
+         rebase_path(_out, root_build_dir),
+@@ -1165,6 +1166,7 @@
+       _out = "$root_gen_dir/electron_natives_code_cache_browser.cc"
+       outputs = [ _out ]
+       args = [
++        "./v8-qemu-wrapper.sh",
+         "./" + rebase_path(_gen_dir + "/electron_natives_codecache_snapshot",
+                            root_build_dir),
+         rebase_path(_out, root_build_dir),
+--- a/third_party/electron_node/unofficial.gni
++++ b/third_party/electron_node/unofficial.gni
+@@ -415,6 +415,7 @@
+ 
+         outputs = [ "$target_gen_dir/node_snapshot.cc" ]
+         args = [
++          "./v8-qemu-wrapper.sh",
+           "./" +
+               rebase_path(mksnapshot_dir + "/node_mksnapshot", root_build_dir),
+ 
+-- 
+2.39.5
