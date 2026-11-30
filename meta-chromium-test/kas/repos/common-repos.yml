@@ -40,3 +40,6 @@ local_conf_header:
     # include these (poky's defaults on scarthgap); scarthgap's do not, and
     # Chromium and Weston need opengl.
     DISTRO_FEATURES:append = " opengl ptest multiarch wayland vulkan"
+    # scarthgap's nodistro also appends "-glibc" to TMPDIR; poky does not, and
+    # oe-core dropped TCLIBCAPPEND in styhead. build.sh looks in tmp/deploy.
+    TCLIBCAPPEND = ""
