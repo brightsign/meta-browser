@@ -23,7 +23,7 @@ repos:
       meta-yocto-bsp:
   meta-clang:
     url: https://github.com/caneraltinbasak/meta-clang
-    commit: "45b1962fb5f88da32041200f14bbabc2e64e20ad"
+    commit: "21195638a6af086b64660ed675605f7beabd810a"
     layers:
       .:
   meta-lts-mixins:
