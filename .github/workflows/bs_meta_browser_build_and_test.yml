@@ -114,15 +114,17 @@ jobs:
           CURRENT_USER=$(whoami)
           echo "Setting up NVMe storage for user: $CURRENT_USER"
           
-          # Check for NVMe storage and set up build directory
-          if [ -e /dev/nvme1n1 ]; then
-            echo "NVMe storage detected, setting up build directory..."
-            
+          # Find the local instance-store disk by its model. NVMe devices are
+          # numbered in probe order, so the root EBS volume can be nvme1n1.
+          NVME_DEV=$(lsblk -dnpo NAME,MODEL | awk '/Amazon EC2 NVMe Instance Storage/ && !d {d=$1} END {print d}')
+          if [ -n "$NVME_DEV" ]; then
+            echo "NVMe instance storage detected at $NVME_DEV, setting up build directory..."
+
             # Create filesystem if not already done
-            if ! mount | grep -q nvme1n1; then
-              sudo mkfs.ext4 -F /dev/nvme1n1
+            if ! mountpoint -q /mnt/nvme; then
+              sudo mkfs.ext4 -F "$NVME_DEV"
               sudo mkdir -p /mnt/nvme
-              sudo mount /dev/nvme1n1 /mnt/nvme
+              sudo mount "$NVME_DEV" /mnt/nvme
               sudo chown $CURRENT_USER:$CURRENT_USER /mnt/nvme
             fi
             
@@ -145,9 +147,9 @@ jobs:
             
             echo "✓ Build directory and swap configured on NVMe storage"
           else
-            echo "ERROR: No NVMe device found! Instance should have NVMe storage for optimal build performance."
+            echo "ERROR: No NVMe instance storage found! Instance should have NVMe storage for optimal build performance."
             echo "Available block devices:"
-            lsblk
+            lsblk -o NAME,MODEL,SIZE,MOUNTPOINTS
             exit 1
           fi
           
