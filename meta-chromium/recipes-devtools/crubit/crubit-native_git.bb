@@ -21,7 +21,12 @@ SRC_URI = " \
     git://github.com/google/crubit.git;protocol=https;branch=main;name=crubit \
     git://github.com/abseil/abseil-cpp.git;protocol=https;branch=lts_2026_05_26;destsuffix=abseil-cpp \
     file://0001-rs_bindings_from_cc-Build-with-LLVM-23.patch \
+    file://0001-abseil-Include-immintrin.h-instead-of-bmi2intrin.h.patch;patchdir=${ABSL_S} \
 "
+# The Abseil patch is needed when the build compiler targets BMI2 (for
+# example -march=x86-64-v3 in BUILD_OPTIMIZATION): Abseil then includes
+# <bmi2intrin.h> directly, which clang 23 and GCC 16 reject. Drop it once
+# the pinned Abseil contains upstream d851fdd768.
 # Must match CRUBIT_REVISION in Chromium's tools/rust/update_rust.py;
 # chromium-gn.inc checks this before configuring Chromium.
 SRCREV_crubit = "6ce4ac2e07631f21f2d9699499d98793380492b9"
